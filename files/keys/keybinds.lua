@@ -140,8 +140,8 @@ function keybinds.mod.removeKeybind(mod, keyId, bind, dontSave)
 end
 
 function keybinds.mod.singleKeyPressed(key, hold)
-	if key:sub(1, #"bind:") == "bind:" then
-		key = key:sub(#"bind:" + 1)
+	if keybinds.isBind(key) then
+		key = keybinds.bindIdToName(key)
 	else
 		key = "utilitools_" .. key
 	end
@@ -204,17 +204,25 @@ function keybinds.mod.checkBindsEnd()
 			elseif keybind.amount < highest.amount then
 				-- nothing
 			else
-				if keybind.key > highest.key then
-					highest = keybind
-				end
+				if keybind.key > highest.key then highest = keybind end
 				modlog(highest.mod, "keybinds.mod.checkBindsEnd: Key conflict.", keybind.key, "overlaps with", highest.key, "Both have", highest.amount, "held keys")
 			end
 		end
 	end
 
-	local amount = utilitools.table.tableAmount(keybinds.mod.held)
+	local culled = {}
+	for keyId, _ in pairs(keybinds.mod.held) do
+		local add = true
+		for i = #culled, 1, -1 do
+			local keyId2 = culled[i]
+			if keybinds.isKey(keyId) and keybinds.isBind(keyId2) and keybinds.bindHasKey(keyId2, keyId) then table.remove(culled, i) end
+			if keybinds.isBind(keyId) and keybinds.isKey(keyId2) and keybinds.bindHasKey(keyId, keyId2) then add = false break end
+		end
+		if add then table.insert(culled, keyId) end
+	end
+	local amount = utilitools.table.tableAmount(culled)
 	if amount ~= highest.amount + 1 then
-		-- modlog(highest.mod, "keybinds.mod.checkBindsEnd: Key failed.", highest.key, "has", highest.amount, "held keys instead of", amount - 1)
+		-- modlog(highest.mod, "keybinds.mod.checkBindsEnd: Key failed.", highest.key, "has", highest.amount + 1, "held keys instead of", amount)
 		return
 	end
 
@@ -263,6 +271,9 @@ function keybinds.register.finish() keybinds.ready = true if keybinds.register.r
 
 
 
+function keybinds.isKey(keyId) return keyId:sub(1, #"key:") == "key:" end
+function keybinds.isBind(keyId) return keyId:sub(1, #"bind:") == "bind:" end
+function keybinds.bindIdToName(keyId) return keybinds.isBind(keyId) and keyId:sub(#"bind:" + 1) or keyId end
 function keybinds.getKeybinds(category, keyId, modded)
 	if modded then
 		return keybinds.mod.getKeybinds(category, keyId)
@@ -270,9 +281,15 @@ function keybinds.getKeybinds(category, keyId, modded)
 		if category ~= "controltable" then
 			return keybinds.raw.getKeybinds(category, keyId)
 		else
-			return assert(controltable[keyId], "keybinds.getKeybinds: no key: " .. tostring(category) .. " " .. tostring(keyId))
+			keyId = keybinds.bindIdToName(keyId)
+			return assert(controltable[keyId], utilitools.string.concat("keybinds.getKeybinds: no key", category, keyId)), nil
 		end
 	end
+end
+function keybinds.bindHasKey(bindId, keyId)
+	if not keybinds.isBind(bindId) or not keybinds.isKey(keyId)  then return false end
+	for _, keyId2 in ipairs(keybinds.getKeybinds("controltable", keybinds.bindIdToName(bindId), false)) do if keyId == keyId2 then return true end end
+	return false
 end
 
 
@@ -320,11 +337,11 @@ function keybinds.listening.finish(bind, modded)
 		keybinds.mod.addKeybind(keybinds.listening.category, keybinds.listening.keyId, formattedKey)
 		justPressed = keybinds.mod.pressed(keybinds.listening.category, keybinds.listening.keyId, false)
 	else
-		local key = bind
-		if key:sub(1, #"bind:") == "bind:" then
-			key = key:sub(#"bind:" + 1)
+		local bindName = bind
+		if keybinds.isBind(bindName) then
+			bindName = keybinds.bindIdToName(bindName)
 		end
-		keybinds.raw.addKeybind(keybinds.listening.category, keybinds.listening.keyId, key)
+		keybinds.raw.addKeybind(keybinds.listening.category, keybinds.listening.keyId, bindName)
 		justPressed = utilitools.keybinds.mod.singleKeyPressed(bind, false)
 	end
 	-- need to prevent bug where setting the keybind will press the keybind, not good, will have to make a better hackyfix later
@@ -341,17 +358,18 @@ function keybinds.listening.stop() keybinds.listening.listening = false keybinds
 function keybinds.text.keyLabel(keyId, dontZoom)
 	if keybinds.text.replace[keyId] then
 		return keybinds.text.replace[keyId]
-	elseif keyId:sub(1, #"key:") == "key:" then
+	elseif keybinds.isKey(keyId) then
 		return utilitools.string.capitalise(keyId:sub(#"key:" + 1))
-	elseif keyId:sub(1, #"bind:") == "bind:" then
-		local keybind = controltable[keyId:sub(#"bind:" + 1)]
+	elseif keybinds.isBind(keyId) then
+		local name = keybinds.bindIdToName(keyId)
+		local keybind = controltable[name]
 		if not dontZoom and keybind and #keybind == 1 then
 			return keybinds.text.keyLabel(keybind[1], true)
 		end
-		if categories[keyId:sub(#"bind:" + 1)] then
-			return utilitools.string.capitalise(loc.get(keyId:sub(#"bind:" + 1)))
+		if categories[name] then
+			return utilitools.string.capitalise(loc.get(name))
 		end
-		return utilitools.string.capitalise(keyId:sub(#"bind:" + 1))
+		return utilitools.string.capitalise(name)
 	end
 	return keyId
 end

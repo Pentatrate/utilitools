@@ -10,7 +10,7 @@ utilitools.dependencies = utilitools.dependencies or {}
 utilitools.incompatibilities = utilitools.incompatibilities or {}
 utilitools.modChecks = utilitools.modChecks or { general = false, dependencies = false, incompatibilities = false }
 
-function utilitools.context()
+function utilitools.context(depth)
 	local function getContext(contextAmount, minDepth, fullStack, lineNumbers)
 		if not utilitools then return "error: utilitools not loaded" end
 		local pathInfos = utilitools.string.split(debug.traceback(), "\n")
@@ -76,9 +76,9 @@ function utilitools.context()
 		return success and text or ""
 	end
 	if mods and mods.crash_context and mods.crash_context.enabled and mods.crash_context.config.context then
-		modlog(mods.crash_context, getContext(mods.crash_context.config.surroundingLines, 4, mods.crash_context.config.fullStack, mods.crash_context.config.lineNumbers))
+		modlog(mods.crash_context, getContext(mods.crash_context.config.surroundingLines, depth or 3, mods.crash_context.config.fullStack, mods.crash_context.config.lineNumbers))
 	else
-		modlog(nil, getContext(4, 4, true, true))
+		modlog(nil, getContext(4, depth or 3, true, true))
 	end
 end
 
