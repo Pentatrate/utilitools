@@ -1,3 +1,4 @@
+---@diagnostic disable: duplicate-set-field
 utilitools = utilitools or {}
 
 utilitools.mods = utilitools.mods or {}
@@ -10,79 +11,340 @@ utilitools.dependencies = utilitools.dependencies or {}
 utilitools.incompatibilities = utilitools.incompatibilities or {}
 utilitools.modChecks = utilitools.modChecks or { general = false, dependencies = false, incompatibilities = false }
 
-function utilitools.context(depth)
-	local function getContext(contextAmount, minDepth, fullStack, lineNumbers)
-		if not utilitools then return "error: utilitools not loaded" end
-		local pathInfos = utilitools.string.split(debug.traceback(), "\n")
+function utilitools.context(depth, stackSize, surroundingLines, lineNumbers, dumpVars, showPatches)
+	if not utilitools then return "Contexts: error: utilitools not loaded" end
 
-		local success, text = utilitools.try(nil, function()
-			table.remove(pathInfos, 1)
-
-			contextAmount = contextAmount or 0
-			minDepth = minDepth or 1
-
-			local function getSingleContext(depth)
-				depth = depth or 1
-				local pathInfo = pathInfos[depth]
-
-				if not pathInfo then return false, true, "error: invalid depth (" .. depth .. "/" .. #pathInfos .. ")" end
-				local errorPos = utilitools.string.split(pathInfo:sub(2), ":")
-				errorPos[1] = errorPos[1]:gsub("\\", "/") or "unknown file"
-				errorPos[2] = tonumber(errorPos[2])
-				local errorPosString = errorPos[1] .. ":" ..( errorPos[2] or " unknown line") .. ":"
-
-				local dumpPath = "Mods/lovely/dump/" .. errorPos[1]
-				local inDump = love.filesystem.getInfo(dumpPath)
-				local filePath = inDump and dumpPath or errorPos[1]
-				if not love.filesystem.getInfo(filePath) then return false, false, errorPosString .. " error: file not in filesystem" end
-
-				local contents = love.filesystem.read(filePath)
-				if type(contents) ~= "string" then return false, false, errorPosString .. " error: file (" .. filePath .. ") might have incompatible encoding" end
-
-				local lines = {}
-				local context = {}
-				for line in love.filesystem.lines(filePath) do
-					table.insert(lines, line)
-				end
-				for i = math.max(1, errorPos[2] - contextAmount), math.min(#lines, errorPos[2] + contextAmount) do
-					local prepend = lineNumbers and i .. "\t|" or ""
-					local append = ""
-					if i == errorPos[2] then append = " <<<<< <<<<< HERE <<<<< <<<<<" end
-					table.insert(context, prepend .. lines[i] .. append)
-				end
-				return true, false, "Context: " .. errorPosString .. "\n" .. table.concat(context, "\n")
-			end
-
-			if fullStack then
-				local contexts = {}
-				for depth = minDepth, #pathInfos do
-					local success, abort, context = getSingleContext(depth)
-					if abort then break end
-					table.insert(contexts, context)
-				end
-				return "Contexts: " .. table.concat(contexts, "\n")
-			else
-				local firstError
-				local depth = minDepth
-				while true do
-					local success, abort, context = getSingleContext(depth)
-					firstError = firstError or context
-					if abort then return firstError end
-					if success then return context end
-					depth = depth + 1
-				end
-			end
-		end)
-		return success and text or ""
-	end
+	depth = depth or 3
 	if mods and mods.crash_context and mods.crash_context.enabled and mods.crash_context.config.context then
-		modlog(mods.crash_context, getContext(mods.crash_context.config.surroundingLines, depth or 3, mods.crash_context.config.fullStack, mods.crash_context.config.lineNumbers))
+		stackSize, surroundingLines = stackSize or mods.crash_context.config.stackSize, surroundingLines or mods.crash_context.config.surroundingLines
+		if lineNumbers == nil then lineNumbers = mods.crash_context.config.lineNumbers end
+		if dumpVars == nil then dumpVars = mods.crash_context.config.dumpVars end
+		if showPatches == nil then showPatches = mods.crash_context.config.showPatches end
 	else
-		modlog(nil, getContext(4, depth or 3, true, true))
+		stackSize, surroundingLines = stackSize or 3, surroundingLines or 2
+		if lineNumbers == nil then lineNumbers = true end
+		if dumpVars == nil then dumpVars = true end
+		if showPatches == nil then showPatches = true end
 	end
+
+	local indentSize = 8
+	local function simpleString(s)
+		local types = {
+			number = function() return utilitools.number.round(s, 1e-3) end,
+			string = function() return "'" .. s .. "'" end,
+			boolean = function() return s end
+		}
+		if types[type(s)] then return tostring(types[type(s)]()) else return "*" .. type(s) end
+	end
+
+	local success, text = xpcall(function()
+		local function getSingleContext(depth2)
+			depth2 = depth2 or 1
+			local info = debug.getinfo(depth2 + 3)
+
+			local success, abort, message = true, false, "error: no message"
+			if not info then
+				success, abort, message = false, true, "error: invalid depth (" .. depth2 .. ")"
+				return success, abort, message
+			end
+
+			local asSelf, params, locals, internals, upvalues = {}, {}, {}, {}, {}
+			do -- get vars
+				do -- parameters (and self), local variables, internal variables
+					local i = 1
+					repeat
+						local name, value = debug.getlocal(depth2 + 3, i)
+						if name then
+							if info.namewhat == "method" and i == 1 then asSelf[1] = { name = name, value = value }
+							elseif i <= info.nparams then table.insert(params, { name = name, value = value })
+							elseif name:sub(1, 1) == "(" then
+								table.insert(internals, { name = name, value = value })
+							else
+								table.insert(locals, { name = name, value = value })
+							end
+							i = i + 1
+						end
+					until not name
+				end
+				for i = 1, info.nups do -- upvalues
+					local name, value = debug.getupvalue(info.func, i)
+					table.insert(upvalues, { name = name, value = value })
+				end
+			end
+
+			local fileType, file, realPath, dumped, internal, isModule
+			do -- file path and type
+				internal = info.currentline == -1
+				local handlers = {
+					["@"] = function() -- in filesystem
+						if internal then return "internal file", info.short_src, nil, false, false end
+
+						local dumpPath = utilitools.folderManager.getModsFolder() .. "/lovely/dump/" .. info.short_src
+						if love.filesystem.getInfo(dumpPath) then return "dumped file", info.short_src, dumpPath, true, false end
+
+						return "file", info.short_src, info.short_src, false, false
+					end,
+					["#"] = function() -- template
+						if internal then return "internal template", info.source, nil, false, false end
+						return "template", info.source, nil, false, false
+					end,
+					["="] = function() -- module
+						local s = info.short_src:sub(2, -3)
+						local find = s:reverse():find("\" ", nil, true)
+
+						local parents, path, rPath = "", nil, nil
+						if find then
+							find = #s - find
+							parents = s:sub(1, find - 1)
+							path = s:sub(find + 2)
+
+							rPath = utilitools.folderManager.getModsFolder() .. "/lovely/dump/" .. parents:gsub(" ", "/") .. "/" .. path
+
+							--[[
+								local module = _G
+								for _, branch in ipairs(utilitools.string.split(parents, " ")) do module = module[branch] end
+								local moduleName = path:gsub("%..+$", "")
+								modlog(mod, "stuff", info.source, rPath, moduleName)
+								module = module[moduleName]
+								modlog(mod, "module", module)
+								modlog(mod, "info", module and debug.getinfo(module))
+							]]
+
+							parents = parents .. " "
+						end
+
+						if internal then return "internal " .. parents ..  "module", path, nil, false, true end
+						if rPath and love.filesystem.getInfo(rPath) then return "dumped " .. parents ..  "module", path, rPath, true, true end
+						return parents .. "module", path, nil, false, true
+					end
+				}
+				local prefix = info.source:sub(1, 1)
+				local handler = handlers[prefix]
+				if handler then fileType, file, realPath, dumped, isModule = handler() end
+
+				if file and not internal then file = file .. ":" .. info.currentline end
+			end
+
+			local min, max, multiLine
+			if not internal then -- get bounds
+				min, max = math.max(info.currentline - surroundingLines, info.linedefined), math.min(info.currentline + surroundingLines, info.lastlinedefined)
+				multiLine = max - min > 0
+			end
+
+			local inPatches, patchedLines
+			if dumped and realPath and love.filesystem.getInfo(realPath) then -- get patches
+				local patchPath = realPath .. ".json"
+				if love.filesystem.getInfo(patchPath) then
+					local patchData = dpf.loadJson(patchPath)
+					local closePatches = 0
+
+					if patchData and patchData.entries and #patchData.entries > 0 then
+						local relevantPatches = nil
+						local function inRegion(region, low, high) return region.start_line <= (high or low) and low <= region.end_line end
+						if fileType then fileType = "patched " .. fileType end
+						for _, patch in ipairs(patchData.entries) do if patch.regions then
+							local added
+							for _, region in ipairs(patch.regions) do
+								if inRegion(region, min, max) then
+									closePatches = closePatches + (multiLine and 1 or 3)
+									if showPatches and closePatches <= indentSize - 0 then for i = min, max do
+										patchedLines = patchedLines or {}
+										patchedLines[i] = patchedLines[i] or {}
+										if inRegion(region, i) then patchedLines[i][closePatches] = true end
+									end end
+								end
+								if not added and inRegion(region, info.currentline) then
+									relevantPatches = relevantPatches or {}
+									added = true
+									local type = patch.patch_source.patch_type
+									relevantPatches[type] = relevantPatches[type] or {}
+									table.insert(relevantPatches[type], patch)
+								end
+							end
+						end end
+
+						if relevantPatches then
+							local count, total = 0, utilitools.table.tableAmount(relevantPatches)
+							inPatches = ""
+							local function addPatches(name)
+								local t = relevantPatches[name]
+								if not t then return end
+								count = count + 1
+								if count ~= 1 then inPatches = inPatches .. (count == total and (total >= 3 and ", and " or " and ") or ", ") end
+
+								inPatches = inPatches .. name .. " patch"
+								if #t > 1 then inPatches = inPatches .. "es" end
+
+								local list = ""
+								for i = 1, #t do
+									if i ~= 1 then list = list .. (i == #t and (#t >= 3 and ", and " or " and ") or ", ") end
+									list = list .. simpleString(t[i].patch_source.file)
+								end
+								if #t > 1 then list = "[" .. list .. "]" end
+
+								inPatches = inPatches .. " in " .. list
+							end
+							addPatches("copy")
+							addPatches("pattern")
+						end
+					end
+				end
+			end
+
+			local frame
+			do -- info.what
+				local frames = {
+					main = "main chunk",
+					tail = "tail call",
+					Lua = "Lua function",
+					C = "C function"
+				}
+				frame = frames[info.what] or "unknown frame"
+			end
+
+			local func = ""
+			do
+				if info.name then func = func .. info.namewhat .. " " .. simpleString(info.name) end
+				if asSelf[1] then func = func .. " of " .. tostring(asSelf[1].value) end
+			end
+
+			local varDump
+			if realPath and love.filesystem.getInfo(realPath) then
+				local dumps = {}
+				local function doDumpVars(t, name)
+					local length = #t
+					if name == "parameters" then length = length + (info.isvararg and 1 or 0) end
+
+					if length <= 0 then return end
+
+					name = name:sub(1, #t == 1 and not info.isvararg and -2 or -1)
+
+					local dump = ""
+					for i, var in ipairs(t) do
+						if i ~= 1 then dump = dump .. ", " end
+
+						local text = (name == "internal variables" and tostring(var.name) or simpleString(var.name)) .. " = " .. simpleString(var.value)
+						dump = dump .. text
+					end
+					if name == "parameters" and info.isvararg then -- for vararg functions
+						if length > 1 then dump = dump .. ", " end
+						dump = dump .. "..."
+					end
+					if #t ~= 1 or length ~= 1 then dump = "[" .. dump .. "]" end
+
+					table.insert(dumps, name .. " " .. dump)
+				end
+				doDumpVars(params, "parameters")
+				doDumpVars(locals, "local variables")
+				doDumpVars(internals, "internal variables")
+				doDumpVars(upvalues, "external local variables")
+
+				if #dumps > 0 then
+					varDump = ""
+					for i, dump in ipairs(dumps) do
+						if i ~= 1 then varDump = varDump .. (i == #dumps and (#dumps >= 3 and ", and " or " and ") or ", ") end
+						varDump = varDump .. dump
+					end
+				end
+			end
+
+			local content
+			do
+				local shouldBeMultiLine = surroundingLines > 0
+				local function getContent()
+					if internal then success = false return "internal file" end
+					if isModule and not dumped then success = false return "module not dumped, to see contents relaunch with launch flag `--dump-all`" end
+					if not love.filesystem.getInfo(realPath) then success = false return "error: file not in filesystem" end
+
+					local contents = love.filesystem.read(realPath)
+					if type(contents) ~= "string" then success = false return "error: file (" .. realPath .. ") might have incompatible encoding" end
+
+					local lines = {}
+					for line in love.filesystem.lines(realPath) do table.insert(lines, line) end
+
+					local contextLines = {}
+					local minIndent
+					for i = min, max do
+						local line = lines[i]
+						do
+							local j = 0
+							while line and line:sub(j + 1, j + 1) == "\t" do j = j + 1 end
+							minIndent = minIndent and math.min(minIndent, j) or j
+						end
+
+						local prepend, prependLength, append = "", nil, ""
+						local function alignPrepend()
+							local prev = prependLength
+							prependLength = 0
+							if not prev then return end
+							if prev == indentSize then return end
+							prepend, prependLength = prepend .. "\t", 0
+						end
+						if lineNumbers then
+							alignPrepend()
+							prepend, prependLength = prepend .. i, #tostring(i)
+						end
+						if patchedLines then
+							alignPrepend()
+							for j = 1, #patchedLines[i] do prepend, prependLength = prepend .. (patchedLines[i][j] and "*" or " "), prependLength + 1 end
+						end
+						if shouldBeMultiLine then
+							alignPrepend()
+							if multiLine and i == info.currentline then prepend, prependLength, append = prepend .. " HERE", 5, " | HERE" end
+						end
+						if prependLength then prepend = prepend .. (" "):rep(indentSize - (prependLength or 0) - 2) .. "|\t" end
+
+						table.insert(contextLines, { prepend, line, append })
+					end
+
+					local result = ""
+					for _, data in ipairs(contextLines) do if data and data[2] then result = result .. "\n" .. data[1] .. data[2]:sub((minIndent or 0) + 1) .. data[3] end end
+					return result
+				end
+				content = getContent()
+			end
+
+			message = "in " .. frame .. " of " .. (file and fileType .. " " .. file or "unknown " .. fileType)
+			if func ~= "" then
+				message = message .. " in " .. func
+				if dumpVars and varDump then message = message .. "\nwith " .. varDump end
+				if inPatches then message = message .. "\nafter " .. inPatches end
+			end
+			message = message .. ": " .. content
+
+			return success, abort, message
+		end
+
+		if stackSize and stackSize > 0 then
+			local contexts = {}
+			for depth2 = depth, depth + stackSize - 1 do
+				local _, abort, context = getSingleContext(depth2)
+				if abort then break end
+				table.insert(contexts, context)
+			end
+			if #contexts == 0 then return "No Contexts" end
+			return "Contexts:\n" .. table.concat(contexts, "\n\n")
+		end
+
+		local depth2, firstError = depth, nil
+		while true do
+			local success, abort, context = getSingleContext(depth2)
+			firstError = firstError or context
+			if abort then return firstError end
+			if success then return context end
+			depth2 = depth2 + 1
+		end
+	end, print)
+	return success and text or ""
 end
 
-function utilitools.try(mod, func, silent) return xpcall(func, function(error) if not silent then modwarn(mod, error) end end) end
+function utilitools.try(mod, func, silent)
+	return xpcall(func, function(error)
+		if not silent then
+			modlog(mod, debug.traceback(utilitools.string.concat(error)) .. "\n\n" .. utilitools.context())
+		end
+	end)
+end
 
 utilitools.table = utilitools.table or {}
 function utilitools.table.keysToValues(t)
@@ -105,6 +367,34 @@ function utilitools.table.tableAmount(t)
 	local i = 0
 	for _, _ in pairs(t) do i = i  + 1 end
 	return i
+end
+function utilitools.table.toLuaString(t, depth, duplicate)
+	depth = depth or 0
+	duplicate = duplicate or {}
+
+	local s = "{"
+	for k, v in pairs(t) do
+		if #s == 1 then s = s .. "\n\t" .. ("\t"):rep(depth) else s = s .. ",\n\t" .. ("\t"):rep(depth) end
+		local kHandlers = {
+			["string"] = function()
+				s = s .. "[\"" .. k .. "\"]"
+			end
+		}
+		if kHandlers[type(k)] then kHandlers[type(k)]() else s = s .. "[" .. tostring(k) .. "]" end
+		s = s .. " = "
+		local vHandlers = {
+			["string"] = function()
+				s = s .. "\"" .. v .. "\""
+			end,
+			["table"] = function()
+				if duplicate[v] then s = s .. "..." return end
+				duplicate[v] = v
+				s = s .. utilitools.table.toLuaString(v, depth + 1, duplicate)
+			end
+		}
+		if vHandlers[type(v)] then vHandlers[type(v)]() else s = s .. tostring(v) end
+	end
+	return s .. (#s == 1 and "" or "\n" .. ("\t"):rep(depth)) .. "}"
 end
 
 utilitools.string = utilitools.string or {}
@@ -144,7 +434,7 @@ function utilitools.string.concat(...)
 				if utilitools.table.emptyTable(t) then
 					text = text .. "{}"
 				elseif not utilitools.try(mod, function() text = text .. json.encode(t) end, true) then
-					text = text .. tostring(t)
+					if not utilitools.try(mod, function() text = text .. utilitools.table.toLuaString(t) end, true) then text = text .. tostring(t) end
 				end
 			else
 				text = text .. tostring(t)
@@ -464,8 +754,7 @@ function modlog(mod, ...)
 	if log then log(text, modLabel) else forceprint("[" .. modLabel .. "] " .. text) end
 end
 function modwarn(mod, ...)
-	modlog(mod, debug.traceback(utilitools.string.concat(...)))
-	utilitools.context()
+	modlog(mod, debug.traceback(utilitools.string.concat(...)) .. "\n\n" .. utilitools.context())
 end
 print = function(...)
 	if mods and mods.utilitools and mods.utilitools.config then

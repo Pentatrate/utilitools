@@ -20,6 +20,15 @@
 				]
 			],
 			"reason": "Outdated. You need to update this mod."
+		},
+		"crash_context": {
+			"versions": [
+				[
+					"<",
+					"1.0.2"
+				]
+			],
+			"reason": "Outdated. You need to update this mod."
 		}
 	},
 	"files": {
