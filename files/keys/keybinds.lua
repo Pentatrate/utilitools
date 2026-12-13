@@ -63,7 +63,10 @@ keybinds = {
 }
 
 function keybinds.loaded(mod, file, reload)
-	if reload then keybinds.ready = true end
+	if reload then
+		modlog(mod, "keybinds.loaded: reloaded keybinds")
+		keybinds.ready = true
+	end
 end
 
 function keybinds.raw.getKeys(category)
@@ -145,6 +148,7 @@ function keybinds.mod.singleKeyPressed(key, hold)
 	else
 		key = "utilitools_" .. key
 	end
+	if not controltable[key] then modlog(mod, "keybinds.mod.singleKeyPressed: key doesnt exist", key, hold, keybinds.ready) return false end
 	if hold then
 		return maininput:down(key)
 	else
@@ -231,17 +235,10 @@ function keybinds.mod.checkBindsEnd()
 end
 
 function keybinds.register.newKey(mod, keyId, binds, override)
-	if keys[keybinds.mod.getCategory(mod)] == nil then keys[keybinds.mod.getCategory(mod)] = {} end
-	if keybinds.mod.getKeys(mod)[keybinds.mod.getId(mod, keyId)] == nil or override then
+	keys[keybinds.mod.getCategory(mod)] = keys[keybinds.mod.getCategory(mod)] or {}
+	if not keybinds.mod.getKeys(mod)[keybinds.mod.getId(mod, keyId)] or override then
 		keybinds.mod.getKeys(mod)[keybinds.mod.getId(mod, keyId)] = helpers.copy(binds)
 		keybinds.register.registered = true
-
-		for _, bind in ipairs(binds) do
-			for k, _ in pairs(bind[1]) do
-				keybinds.raw.setKey("utilitools", "utilitools_" .. k, { k }, true)
-			end
-			keybinds.raw.setKey("utilitools", "utilitools_" .. bind[2], { bind[2] }, true)
-		end
 	end
 	binds = keybinds.mod.getKeybinds(mod, keyId)
 	for check, _ in pairs({ ctrl = true, alt = true, shift = true }) do
@@ -266,8 +263,19 @@ function keybinds.register.newKey(mod, keyId, binds, override)
 			i = i + 1
 		end
 	end
+
+	local function checkKey(key)
+		if controltable["utilitools_" .. key] then return end
+		modlog(mod, "keybinds.register.newKey: adding utilitools key", key, keyId, override)
+		keybinds.raw.setKey("utilitools", "utilitools_" .. key, { key }, true)
+		keybinds.register.registered = true
+	end
+	for _, bind in ipairs(binds) do
+		for k, _ in pairs(bind[1]) do checkKey(k) end
+		checkKey(bind[2])
+	end
 end
-function keybinds.register.finish() keybinds.ready = true if keybinds.register.registered then saveControls() end end
+function keybinds.register.finish() if keybinds.register.registered then saveControls() end keybinds.ready = true end
 
 
 
