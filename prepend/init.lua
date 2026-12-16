@@ -662,7 +662,6 @@ function utilitools.init.registerMods()
 end
 function utilitools.init.prompts()
 	local mod = mods.utilitools
-	local slickMessage = "You thought you were slick... (Tried to escape the dialogue)"
 	if mod.config.askUpdate then
 		if not mod.config.autoUpdate then
 			utilitools.window.message(
@@ -694,7 +693,7 @@ function utilitools.init.prompts()
 		mod.config.askUpdate = false
 		utilitools.config.save(mod)
 	end
-	if mod.askDontUseInternet and not mod.config.autoUpdate and not mod.config.dontUseInternet then
+	if mod.config.askDontUseInternet and not mod.config.autoUpdate and not mod.config.dontUseInternet then
 		utilitools.window.message(
 			mod, "You have disabled autoupdating.\nDo you want to be reminded of an update instead so you can update it manually?\n\n(You will be able to change this in the configs)",
 			{
@@ -707,7 +706,7 @@ function utilitools.init.prompts()
 			}
 		)
 
-		mod.askDontUseInternet = false
+		mod.config.askDontUseInternet = false
 		utilitools.config.save(mod)
 	end
 end
