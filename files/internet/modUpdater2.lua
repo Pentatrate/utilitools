@@ -402,8 +402,14 @@ function modUpdater2.updateOutdatedMods() -- success
 			if mods.utilitools.config.autoUpdate then
 				data = { modUpdater2.installDownload(mod, true) } if not data[1] then return unpack(data) end
 			else
-				local buttonPressed = love.window.showMessageBox("Utilitools", "The mod \"" .. mods[modId].name .. "\" is out of date.\nPlease update it manually", { "Close game", "Continue launch" })
-				if buttonPressed == 1 then close = true end
+				utilitools.window.message(
+					mod, "The mod \"" .. mods[modId].name .. "\" is out of date.\nPlease update it manually",
+					{ "Close game", "Continue launch" },
+					{
+						function() close = true end,
+						nil -- nothing, already false
+					}
+				)
 			end
 		end
 	else
