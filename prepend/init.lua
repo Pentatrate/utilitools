@@ -552,21 +552,31 @@ function utilitools.folderManager.copy(to, from, isMod, hasGit, ignore)
 end
 function utilitools.folderManager.delete(path, isMod, ignore, info)
 	info = info or love.filesystem.getInfo(path)
-	if not info then modwarn(mod, "utilitools.folderManager.delete: doesnt exist", path) return end
+	if not info then modwarn(mod, "utilitools.folderManager.delete: doesnt exist", path) return true end
+	local deletedAll = true
 	if info.type == "directory" then
 		for _, fileName in ipairs(love.filesystem.getDirectoryItems(path)) do
 			local filePath = path .. "/" .. fileName
 			local fileInfo = love.filesystem.getInfo(filePath)
-			if fileInfo and not utilitools.folderManager.isIgnored(fileName, isMod, ignore) then
-				if fileInfo.type == "file" then
-					if not love.filesystem.remove(filePath) then modwarn(mod, "utilitools.folderManager.delete: failed to delete 2", filePath) end
-				elseif fileInfo.type == "directory" then
-					utilitools.folderManager.delete(filePath, isMod, ignore, fileInfo)
-				end
+			if not fileInfo then
+				modwarn(mod, "utilitools.folderManager.delete: child doesnt exist", filePath)
+			elseif utilitools.folderManager.isIgnored(fileName, isMod, ignore) then
+				deletedAll = false
+			else
+				deletedAll = utilitools.folderManager.delete(filePath, isMod, ignore, fileInfo) and deletedAll
 			end
 		end
+		if deletedAll and not love.filesystem.remove(path) then
+			deletedAll = false
+			modwarn(mod, "utilitools.folderManager.delete: failed to delete folder", path)
+		end
+	else
+		if not love.filesystem.remove(path) then
+			deletedAll = false
+			modwarn(mod, "utilitools.folderManager.delete: failed to delete file", path)
+		end
 	end
-	if not love.filesystem.remove(path) then modwarn(mod, "utilitools.folderManager.delete: failed to delete 1", path) end
+	return deletedAll
 end
 function utilitools.folderManager.compare(path, path2, isMod, prints, ignore)
 	local mod = mods.utilitools
