@@ -10,8 +10,7 @@ return {
 		fork = {
 			Pentatrate = {
 				branch = {
-					main = true,
-					devPenta = true
+					main = true
 				},
 				default = "main"
 			}
@@ -231,7 +230,15 @@ return {
 		branch = {
 			main = true
 		},
-		default = "main"
+		default = "main",
+		fork = {
+			Pentatrate = {
+				branch = {
+					main = true
+				},
+				default = "main"
+			}
+		}
 	},
 	redacted = {
 		organisation = "ImPurplez",
