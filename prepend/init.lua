@@ -11,6 +11,175 @@ utilitools.dependencies = utilitools.dependencies or {}
 utilitools.incompatibilities = utilitools.incompatibilities or {}
 utilitools.modChecks = utilitools.modChecks or { general = false, dependencies = false, incompatibilities = false }
 
+function utilitools.try(mod, func, silent)
+	return xpcall(func, function(error)
+		if not silent then
+			modlog(mod, debug.traceback(utilitools.string.concat(error)) .. "\n\n" .. utilitools.context())
+		end
+	end)
+end
+
+utilitools.table = utilitools.table or {}
+function utilitools.table.keysToValues(t)
+	local r = {}
+	for k, _ in pairs(t) do table.insert(r, k) end
+	return r
+end
+function utilitools.table.valuesToKeys(t)
+	local r = {}
+	for _, v in ipairs(t) do r[v] = true end
+	return r
+end
+function utilitools.table.emptyTable(t)
+	if type(t) ~= "table" then return false end
+	for _, _ in pairs(t) do return false end
+	return true
+end
+function utilitools.table.tableAmount(t)
+	if type(t) ~= "table" then return -1 end
+	local i = 0
+	for _, _ in pairs(t) do i = i  + 1 end
+	return i
+end
+function utilitools.table.toLuaString(t, depth, duplicate)
+	depth = depth or 0
+	duplicate = duplicate or {}
+
+	local keys = utilitools.table.keysToValues(t)
+	table.sort(keys, function(a, b)
+		if type(a) ~= type(b) then return type(a) < type(b) end
+		if type(a) ~= "number" and type(a) ~= "string" then return tostring(a) < tostring(b) end
+		return a < b
+	end)
+
+	local s = "{"
+	for _, k in pairs(keys) do
+		local v = t[k]
+		if #s == 1 then s = s .. "\n\t" .. ("\t"):rep(depth) else s = s .. ",\n\t" .. ("\t"):rep(depth) end
+		local kHandlers = {
+			["string"] = function()
+				s = s .. "[\"" .. k .. "\"]"
+			end
+		}
+		if kHandlers[type(k)] then kHandlers[type(k)]() else s = s .. "[" .. tostring(k) .. "]" end
+		s = s .. " = "
+		local vHandlers = {
+			["string"] = function()
+				s = s .. "\"" .. v .. "\""
+			end,
+			["table"] = function()
+				if duplicate[v] then s = s .. "..." return end
+				duplicate[v] = v
+				s = s .. utilitools.table.toLuaString(v, depth + 1, duplicate)
+			end
+		}
+		if vHandlers[type(v)] then vHandlers[type(v)]() else s = s .. tostring(v) end
+	end
+	return s .. (#s == 1 and "" or "\n" .. ("\t"):rep(depth)) .. "}"
+end
+
+function utilitools.contextFile(realPath, min, max, lineHighlight, lineNumbers, showPatches)
+	if not realPath then return false, "error: no file specified: " .. tostring(realPath) end
+	if not love.filesystem.getInfo(realPath) then return false, "error: file not in filesystem: " .. tostring(realPath) end
+	if type(love.filesystem.read(realPath)) ~= "string" then return false, "error: file might have incompatible encoding: " .. tostring(realPath) end
+
+	local lines = {}
+	for line in love.filesystem.lines(realPath) do table.insert(lines, line) end
+
+	min, max = min or 1, max or #lines
+
+	if #lines == 0 then return false, "error: file has no lines" end
+	if max < min then return false, "error: invalid line area: " .. tostring(min) .. "-" .. tostring(max) end
+	if 1 > min or max > #lines then return false, "error: line area out of bounds: " .. tostring(min) .. "-" .. tostring(max) .. " (1-" .. tostring(#lines) .. ")" end
+
+	local multiLine = max - min > 0
+	local indentSize, minIndent = 8
+
+	local patchLetters, patchedLines = {}
+	if showPatches then
+		local patchPath = realPath .. ".json"
+		local function getPatchedLines()
+			if not love.filesystem.getInfo(patchPath) then return end
+
+			local patchData = dpf.loadJson(patchPath)
+			if not patchData or not patchData.entries or #patchData.entries <= 0 then return end
+
+			local patches = 0
+			local alphabet = { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "?" }
+
+			local function inRegion(region, low, high) return region.start_line <= (high or low) and low <= region.end_line end
+			local function loopPatch(patch)
+				if not patch.regions then return end
+
+				local added = false
+
+				local function loopRegion(j, region)
+					if not inRegion(region, min, max) then return end
+
+					if not added then patches = patches + 1 end
+					added = true
+
+					local patchCount = 0
+					patchedLines = patchedLines or {}
+					for k = min, max do
+						patchedLines[k] = patchedLines[k] or {}
+						if inRegion(region, k) then patchCount = math.max(patchCount, #patchedLines[k]) end
+					end
+
+					local letter = alphabet[math.min(patches, #alphabet)]
+					patchLetters[utilitools.table.toLuaString(patch.patch_source)] = letter
+					if j % 2 == 0 then letter = letter:upper() end
+
+					for k = min, max do if inRegion(region, k) then patchedLines[k][patchCount + 1] = letter end end
+				end
+
+				for j, region in ipairs(patch.regions) do loopRegion(j, region) end
+			end
+
+			for i, patch in ipairs(patchData.entries) do loopPatch(patch) end
+		end
+		getPatchedLines()
+	end
+
+	local prepends = {}
+	for i = min, max do
+		local line = lines[i]
+
+		do -- count indent
+			local j = 0
+			while line and line:sub(j + 1, j + 1) == "\t" do j = j + 1 end
+			minIndent = minIndent and math.min(minIndent, j) or j
+		end
+
+		local prepend, prependLength = "", nil
+		local function alignPrepend()
+			if not prependLength then prependLength = 0 return end
+			if prependLength == indentSize then prependLength = 0 return end
+			prepend, prependLength = prepend .. "\t", 0
+		end
+
+		if lineNumbers then
+			alignPrepend()
+			prepend, prependLength = prepend .. i, #tostring(i)
+		end
+		if patchedLines then
+			alignPrepend()
+			for j = 1, #patchedLines[i] do prepend, prependLength = prepend .. (patchedLines[i][j] or " "), prependLength + 1 end
+		end
+		if lineHighlight and multiLine then
+			alignPrepend()
+			if i == lineHighlight then prepend, prependLength = prepend .. " HERE", 5 end
+		end
+
+		if prependLength then prepend = prepend .. (" "):rep(indentSize - (prependLength or 0) - 2) .. "|\t" end
+		prepends[i] = prepend
+	end
+
+	local result = ""
+	for i = min, max do result = result .. "\n" .. prepends[i] .. lines[i]:sub((minIndent or 0) + 1) end
+
+	return true, result, patchLetters
+end
 function utilitools.context(depth, stackSize, surroundingLines, lineNumbers, dumpVars, showPatches)
 	if not utilitools then return "Contexts: error: utilitools not loaded" end
 
@@ -125,71 +294,78 @@ function utilitools.context(depth, stackSize, surroundingLines, lineNumbers, dum
 				if file and not internal then file = file .. ":" .. info.currentline end
 			end
 
-			local min, max, multiLine
+			local min, max
 			if not internal then -- get bounds
 				min, max = math.max(info.currentline - surroundingLines, info.linedefined), math.min(info.currentline + surroundingLines, info.lastlinedefined)
-				multiLine = max - min > 0
 			end
 
-			local inPatches, patchedLines
-			if dumped and realPath and love.filesystem.getInfo(realPath) then -- get patches
+			local content, patchLetters
+			success, content, patchLetters = utilitools.contextFile(realPath, min, max, info.currentline, lineNumbers, showPatches)
+
+			local inPatches
+			local function getPatches()
+				if not dumped then return end
+				if not realPath then return end
+				if not love.filesystem.getInfo(realPath) then return end
+
 				local patchPath = realPath .. ".json"
-				if love.filesystem.getInfo(patchPath) then
-					local patchData = dpf.loadJson(patchPath)
-					local closePatches = 0
+				if not love.filesystem.getInfo(patchPath) then return end
 
-					if patchData and patchData.entries and #patchData.entries > 0 then
-						local relevantPatches = nil
-						local function inRegion(region, low, high) return region.start_line <= (high or low) and low <= region.end_line end
-						if fileType then fileType = "patched " .. fileType end
-						for _, patch in ipairs(patchData.entries) do if patch.regions then
-							local added
-							for _, region in ipairs(patch.regions) do
-								if inRegion(region, min, max) then
-									closePatches = closePatches + (multiLine and 1 or 3)
-									if showPatches and closePatches <= indentSize - 0 then for i = min, max do
-										patchedLines = patchedLines or {}
-										patchedLines[i] = patchedLines[i] or {}
-										if inRegion(region, i) then patchedLines[i][closePatches] = true end
-									end end
-								end
-								if not added and inRegion(region, info.currentline) then
-									relevantPatches = relevantPatches or {}
-									added = true
-									local type = patch.patch_source.patch_type
-									relevantPatches[type] = relevantPatches[type] or {}
-									table.insert(relevantPatches[type], patch)
-								end
-							end
-						end end
+				local patchData = dpf.loadJson(patchPath)
 
-						if relevantPatches then
-							local count, total = 0, utilitools.table.tableAmount(relevantPatches)
-							inPatches = ""
-							local function addPatches(name)
-								local t = relevantPatches[name]
-								if not t then return end
-								count = count + 1
-								if count ~= 1 then inPatches = inPatches .. (count == total and (total >= 3 and ", and " or " and ") or ", ") end
+				if not patchData or not patchData.entries or #patchData.entries <= 0 then return end
 
-								inPatches = inPatches .. name .. " patch"
-								if #t > 1 then inPatches = inPatches .. "es" end
+				if fileType then fileType = "patched " .. fileType end
 
-								local list = ""
-								for i = 1, #t do
-									if i ~= 1 then list = list .. (i == #t and (#t >= 3 and ", and " or " and ") or ", ") end
-									list = list .. simpleString(t[i].patch_source.file)
-								end
-								if #t > 1 then list = "[" .. list .. "]" end
+				local relevantPatches
+				local function inRegion(region, low, high) return region.start_line <= (high or low) and low <= region.end_line end
+				local function loopPatch(patch)
+					if not patch.regions then return end
 
-								inPatches = inPatches .. " in " .. list
-							end
-							addPatches("copy")
-							addPatches("pattern")
-						end
+					local function loopRegion(region)
+						if not inRegion(region, info.currentline) then return end
+
+						local type = patch.patch_source.patch_type
+
+						relevantPatches = relevantPatches or {}
+						relevantPatches[type] = relevantPatches[type] or {}
+
+						table.insert(relevantPatches[type], patch)
+
+						return true
 					end
+
+					for _, region in ipairs(patch.regions) do if loopRegion(region) then break end end
+				end
+
+				for _, patch in ipairs(patchData.entries) do loopPatch(patch) end
+
+				if relevantPatches then
+					local count, total = 0, utilitools.table.tableAmount(relevantPatches)
+					inPatches = ""
+					local function addPatches(name)
+						local t = relevantPatches[name]
+						if not t then return end
+						count = count + 1
+						if count ~= 1 then inPatches = inPatches .. (count == total and (total >= 3 and ", and " or " and ") or ", ") end
+
+						inPatches = inPatches .. name .. " patch"
+						if #t > 1 then inPatches = inPatches .. "es" end
+
+						local list = ""
+						for i = 1, #t do
+							if i ~= 1 then list = list .. (i == #t and (#t >= 3 and ", and " or " and ") or ", ") end
+							list = list .. "[" .. (patchLetters and patchLetters[utilitools.table.toLuaString(t[i].patch_source)] or "??") .. "] = " .. simpleString(t[i].patch_source.file)
+						end
+						if #t > 1 then list = "[" .. list .. "]" end
+
+						inPatches = inPatches .. " in " .. list
+					end
+					addPatches("copy")
+					addPatches("pattern")
 				end
 			end
+			getPatches()
 
 			local frame
 			do -- info.what
@@ -248,62 +424,6 @@ function utilitools.context(depth, stackSize, surroundingLines, lineNumbers, dum
 				end
 			end
 
-			local content
-			do
-				local shouldBeMultiLine = surroundingLines > 0
-				local function getContent()
-					if internal then success = false return "internal file" end
-					if isModule and not dumped then success = false return "module not dumped, to see contents relaunch with launch flag `--dump-all`" end
-					if not love.filesystem.getInfo(realPath) then success = false return "error: file not in filesystem" end
-
-					local contents = love.filesystem.read(realPath)
-					if type(contents) ~= "string" then success = false return "error: file (" .. realPath .. ") might have incompatible encoding" end
-
-					local lines = {}
-					for line in love.filesystem.lines(realPath) do table.insert(lines, line) end
-
-					local contextLines = {}
-					local minIndent
-					for i = min, max do
-						local line = lines[i]
-						do
-							local j = 0
-							while line and line:sub(j + 1, j + 1) == "\t" do j = j + 1 end
-							minIndent = minIndent and math.min(minIndent, j) or j
-						end
-
-						local prepend, prependLength, append = "", nil, ""
-						local function alignPrepend()
-							local prev = prependLength
-							prependLength = 0
-							if not prev then return end
-							if prev == indentSize then return end
-							prepend, prependLength = prepend .. "\t", 0
-						end
-						if lineNumbers then
-							alignPrepend()
-							prepend, prependLength = prepend .. i, #tostring(i)
-						end
-						if patchedLines then
-							alignPrepend()
-							for j = 1, #patchedLines[i] do prepend, prependLength = prepend .. (patchedLines[i][j] and "*" or " "), prependLength + 1 end
-						end
-						if shouldBeMultiLine then
-							alignPrepend()
-							if multiLine and i == info.currentline then prepend, prependLength, append = prepend .. " HERE", 5, " | HERE" end
-						end
-						if prependLength then prepend = prepend .. (" "):rep(indentSize - (prependLength or 0) - 2) .. "|\t" end
-
-						table.insert(contextLines, { prepend, line, append })
-					end
-
-					local result = ""
-					for _, data in ipairs(contextLines) do if data and data[2] then result = result .. "\n" .. data[1] .. data[2]:sub((minIndent or 0) + 1) .. data[3] end end
-					return result
-				end
-				content = getContent()
-			end
-
 			message = "in " .. frame .. " of " .. (file and fileType .. " " .. file or "unknown " .. fileType)
 			if func ~= "" then
 				message = message .. " in " .. func
@@ -336,65 +456,6 @@ function utilitools.context(depth, stackSize, surroundingLines, lineNumbers, dum
 		end
 	end, print)
 	return success and text or ""
-end
-
-function utilitools.try(mod, func, silent)
-	return xpcall(func, function(error)
-		if not silent then
-			modlog(mod, debug.traceback(utilitools.string.concat(error)) .. "\n\n" .. utilitools.context())
-		end
-	end)
-end
-
-utilitools.table = utilitools.table or {}
-function utilitools.table.keysToValues(t)
-	local r = {}
-	for k, _ in pairs(t) do table.insert(r, k) end
-	return r
-end
-function utilitools.table.valuesToKeys(t)
-	local r = {}
-	for _, v in ipairs(t) do r[v] = true end
-	return r
-end
-function utilitools.table.emptyTable(t)
-	if type(t) ~= "table" then return false end
-	for _, _ in pairs(t) do return false end
-	return true
-end
-function utilitools.table.tableAmount(t)
-	if type(t) ~= "table" then return -1 end
-	local i = 0
-	for _, _ in pairs(t) do i = i  + 1 end
-	return i
-end
-function utilitools.table.toLuaString(t, depth, duplicate)
-	depth = depth or 0
-	duplicate = duplicate or {}
-
-	local s = "{"
-	for k, v in pairs(t) do
-		if #s == 1 then s = s .. "\n\t" .. ("\t"):rep(depth) else s = s .. ",\n\t" .. ("\t"):rep(depth) end
-		local kHandlers = {
-			["string"] = function()
-				s = s .. "[\"" .. k .. "\"]"
-			end
-		}
-		if kHandlers[type(k)] then kHandlers[type(k)]() else s = s .. "[" .. tostring(k) .. "]" end
-		s = s .. " = "
-		local vHandlers = {
-			["string"] = function()
-				s = s .. "\"" .. v .. "\""
-			end,
-			["table"] = function()
-				if duplicate[v] then s = s .. "..." return end
-				duplicate[v] = v
-				s = s .. utilitools.table.toLuaString(v, depth + 1, duplicate)
-			end
-		}
-		if vHandlers[type(v)] then vHandlers[type(v)]() else s = s .. tostring(v) end
-	end
-	return s .. (#s == 1 and "" or "\n" .. ("\t"):rep(depth)) .. "}"
 end
 
 utilitools.string = utilitools.string or {}
