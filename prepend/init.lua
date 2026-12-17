@@ -717,8 +717,8 @@ function utilitools.init.registerMods()
 
 	registerMod(mods.utilitools, true)
 	registerMod(mods.utilitools)
-	for k, v in pairs(mods) do if k ~= "utilitools" then registerMod(v, true) end end
-	if not utilitools.modChecks.general then for k, v in pairs(mods) do if k ~= "utilitools" then registerMod(v) end end end
+	for _, v in ipairs(mods) do if v.id ~= "utilitools" then registerMod(v, true) end end
+	if not utilitools.modChecks.general then for _, v in ipairs(mods) do if v.id ~= "utilitools" then registerMod(v) end end end
 	utilitools.keybinds.register.finish()
 end
 function utilitools.init.prompts()

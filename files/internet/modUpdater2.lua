@@ -379,13 +379,13 @@ end
 function modUpdater2.getOutdatedMods() -- success, oneOutdated, outdatedMods
 	local oneOutdated = false
 	local outdatedMods = {}
-	for modId, mod in pairs(mods) do
-		if utilitools.modLinks[modId] and mods.utilitools.config.updates[modId] ~= false then
+	for _, mod in ipairs(mods) do
+		if utilitools.modLinks[mod.id] and mods.utilitools.config.updates[mod.id] ~= false then
 			local data = { modUpdater2.hasLaterVersion(mod) } if not data[1] then return unpack(data) end
 			local _, outdated = unpack(data)
 			if outdated then
 				oneOutdated = true
-				outdatedMods[modId] = mod
+				outdatedMods[mod.id] = mod
 			end
 		end
 	end
