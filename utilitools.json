@@ -141,6 +141,18 @@
 			"extension": "lua",
 			"load": true,
 			"call": true
+		},
+		"stopwatch": {
+			"extension": "lua",
+			"load": true,
+			"call": true,
+			"path": "helpers"
+		},
+		"progress": {
+			"extension": "lua",
+			"load": true,
+			"call": true,
+			"path": "helpers"
 		}
 	},
 	"config": true,
