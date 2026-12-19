@@ -1,7 +1,7 @@
 {
 	"id": "utilitools",
 	"name": "Utilitools",
-	"version": "1.4.4",
+	"version": "1.4.5",
 	"author": "Pentatrate",
 	"description": "General mod API (made for beattools)\nRestart code from eren",
 	"config": {

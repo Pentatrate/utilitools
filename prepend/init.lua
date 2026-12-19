@@ -624,9 +624,9 @@ function utilitools.folderManager.getModsFolder()
 end
 
 utilitools.window = utilitools.window or {}
-function utilitools.window.message(mod, message, options, functions, allowEscape, additionalTitle)
-	local buttonPressed = love.window.showMessageBox(mod.name .. (additionalTitle or ""), message, options)
-	if not options[buttonPressed] and not allowEscape then error("Tried to escape the dialogue") end
+function utilitools.window.message(mod, message, options, functions, allowEscape, additionalTitle, ofType)
+	local buttonPressed = love.window.showMessageBox(mod.name .. (additionalTitle or ""), message, options, ofType or "info", false)
+	if not options[buttonPressed] and not allowEscape then error("Tried to escape the dialog") end
 	if type(functions[buttonPressed]) == "function" then functions[buttonPressed]() end
 end
 
