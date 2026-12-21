@@ -163,6 +163,14 @@
 		},
 		"default": false
 	},
+	"useOldRestart": {
+		"type": "bool",
+		"name": "Use Old Restart Code",
+		"tooltips": {
+			"short": "Uses the previous restart code "
+		},
+		"default": false
+	},
 	"branches": {
 		"type": "hidden",
 		"name": "[internal] branches",

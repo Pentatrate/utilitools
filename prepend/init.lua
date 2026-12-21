@@ -642,26 +642,21 @@ end
 utilitools.relaunch = utilitools.relaunch or {}
 utilitools.relaunch.doRelaunch = false
 function utilitools.relaunch.relaunch(crash)
-	local launchArgs = table.concat(arg, " ")
+	local success = false
 
-	local osName = love.system.getOS()
-	local command = ""
-
-	if osName == "Windows" then
-		command = "start beatblock.exe " .. launchArgs
-	elseif osName == "OS X" then
-		command = "open beatblock.app " .. launchArgs .. " &"
-	else -- assume Linux
-		command = "./beatblock " .. launchArgs .. " &"
+	if mods.utilitools.config.useOldRestart and love.system.getOS() == "Windows" then
+		utilitools.try(mods.utilitools, function()
+			love.window.close()
+			os.execute("start beatblock.exe " .. table.concat(arg, " "))
+			love.event.quit()
+			success = true
+		end)
+	else
+		lovely.reload_patches()
+		love.event.restart()
+		success = true
 	end
 
-	local success = false
-	utilitools.try(mod, function()
-		love.window.close()
-		os.execute(command)
-		love.event.quit()
-		success = true
-	end)
 	if not success then
 		utilitools.relaunch.doRelaunch = true
 		if crash then error("Utilitools: Failed to quit") end
@@ -720,6 +715,7 @@ function utilitools.init.registerMods()
 			if tableExists("files") then             set("files")             utilitools.fileManager.registerMod(mod, modData.files) end
 			if tableExists("dependencies") then      set("dependencies")      handleModChecks(mod, modData.dependencies,       true) end
 			if tableExists("incompatibilities") then set("incompatibilities") handleModChecks(mod, modData.incompatibilities, false) end
+			if tableExists("undo") then              set("undo")              end
 		else
 			if modMetadata.config then utilitools.configHelpers.registerMod(mod, modMetadata.files) end
 		end
@@ -826,7 +822,7 @@ end
 function modwarn(mod, ...)
 	modlog(mod, debug.traceback(utilitools.string.concat(...)) .. "\n\n" .. utilitools.context())
 end
-print = function(...)
+function print(...)
 	if mods and mods.utilitools and mods.utilitools.config then
 		local mod = mods.utilitools
 		if mod.config.isolateLogs == false then forceprint(...) end

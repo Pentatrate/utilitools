@@ -8,6 +8,8 @@
 	"Lua.diagnostics.disable": [
 		"undefined-global",
 		"lowercase-global",
-		"unused-function"
+		"unused-function",
+		"global-element",
+		"missing-global-doc"
 	]
 }

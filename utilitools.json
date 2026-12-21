@@ -1,36 +1,4 @@
 {
-	"dependencies": {
-		"beatblock-plus": {
-			"versions": [
-				[
-					">=",
-					"2.0.0"
-				]
-			],
-			"reason": "Outdated. You need to update this mod."
-		}
-	},
-	"incompatibilities": {
-		"beattools": {
-			"versions": [
-				[
-					"fromTil",
-					"3.0.0",
-					"3.10.2"
-				]
-			],
-			"reason": "Outdated. You need to update this mod."
-		},
-		"crash_context": {
-			"versions": [
-				[
-					"<",
-					"1.0.2"
-				]
-			],
-			"reason": "Outdated. You need to update this mod."
-		}
-	},
 	"files": {
 		"imguiHelpers": {
 			"extension": "lua",
