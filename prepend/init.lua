@@ -652,8 +652,7 @@ function utilitools.relaunch.relaunch(crash)
 			success = true
 		end)
 	else
-		lovely.reload_patches()
-		love.event.restart()
+		bbp.utils.restart()
 		success = true
 	end
 

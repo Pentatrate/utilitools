@@ -10,6 +10,7 @@
 		"lowercase-global",
 		"unused-function",
 		"global-element",
-		"missing-global-doc"
+		"missing-global-doc",
+		"unbalanced-assignments"
 	]
 }
