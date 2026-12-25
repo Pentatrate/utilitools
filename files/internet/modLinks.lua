@@ -224,6 +224,14 @@ return {
 		},
 		default = "main"
 	},
+	lively_cranky = {
+		organisation = "Pentatrate",
+		repository = "lively_cranky",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
 	["test-dummy"] = {
 		organisation = "Pentatrate",
 		repository = "test-dummy",
