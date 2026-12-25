@@ -128,6 +128,102 @@ return {
 		},
 		default = "main"
 	},
+	level_stats = {
+		organisation = "Pentatrate",
+		repository = "level_stats",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	the_splashening = {
+		organisation = "Pentatrate",
+		repository = "the_splashening",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	imgui_style = {
+		organisation = "Pentatrate",
+		repository = "imgui_style",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	editor_snaps = {
+		organisation = "Pentatrate",
+		repository = "editor_snaps",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	dragging_rights = {
+		organisation = "Pentatrate",
+		repository = "dragging_rights",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	song_select_stuff = {
+		organisation = "Pentatrate",
+		repository = "song_select_stuff",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	precise_inputs = {
+		organisation = "Pentatrate",
+		repository = "precise_inputs",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	editor_colors = {
+		organisation = "Pentatrate",
+		repository = "editor_colors",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	event_placing = {
+		organisation = "Pentatrate",
+		repository = "event_placing",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	undo = {
+		organisation = "Pentatrate",
+		repository = "undo",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	ctrl_select = {
+		organisation = "Pentatrate",
+		repository = "ctrl_select",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	ease_list = {
+		organisation = "Pentatrate",
+		repository = "ease_list",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
 	["test-dummy"] = {
 		organisation = "Pentatrate",
 		repository = "test-dummy",
@@ -147,6 +243,22 @@ return {
 	customsounds = {
 		organisation = "lemonade-js",
 		repository = "customsounds",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	jsrshf = {
+		organisation = "lemonade-js",
+		repository = "jsrshf",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	bettersongselect = {
+		organisation = "lemonade-js",
+		repository = "bettersongselect",
 		branch = {
 			main = true
 		},
@@ -267,6 +379,14 @@ return {
 	["1080purpz"] = {
 		organisation = "ImPurplez",
 		repository = "1080purpz",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
+	altcostumes = {
+		organisation = "CosmicCatt",
+		repository = "altcostumes",
 		branch = {
 			main = true
 		},
