@@ -240,6 +240,14 @@ return {
 		},
 		default = "main"
 	},
+	bookmark_list = {
+		organisation = "Pentatrate",
+		repository = "bookmark_list",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
 	["test-dummy"] = {
 		organisation = "Pentatrate",
 		repository = "test-dummy",
