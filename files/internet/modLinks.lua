@@ -232,6 +232,14 @@ return {
 		},
 		default = "main"
 	},
+	color_preview = {
+		organisation = "Pentatrate",
+		repository = "color_preview",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
 	["test-dummy"] = {
 		organisation = "Pentatrate",
 		repository = "test-dummy",
