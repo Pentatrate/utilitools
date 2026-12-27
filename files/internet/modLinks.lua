@@ -248,6 +248,14 @@ return {
 		},
 		default = "main"
 	},
+	better_combo = {
+		organisation = "Pentatrate",
+		repository = "better_combo",
+		branch = {
+			main = true
+		},
+		default = "main"
+	},
 	["test-dummy"] = {
 		organisation = "Pentatrate",
 		repository = "test-dummy",
