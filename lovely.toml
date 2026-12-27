@@ -58,3 +58,13 @@ payload = '''if utilitools.imgui then utilitools.imgui.mouse.prevSx, utilitools.
 position = "before"
 target = "main.lua"
 times = 1
+
+# Ease imput ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== ===== =====
+[[patches]]
+[patches.pattern]
+match_indent = true
+pattern = "if oldval ~= event[propertyName] then --uh oh!! you changed a value"
+payload = '''if cs.name == "Editor" and cs.editMode and oldval ~= event[propertyName] then --uh oh!! you changed a value'''
+position = "at"
+target = "obj/Event.lua"
+times = 1

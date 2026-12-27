@@ -1,6 +1,7 @@
 local imguiHelpers = {
 	wrappedFocus = nil,
-	wrappedBool = false
+	wrappedBool = false,
+	tempEaseTable = {}
 }
 imguiHelpers.visibleLabel = function(label)
 	return tostring(label):sub(1, (tostring(label):find("##", nil, true) or 0) - 1)
@@ -183,26 +184,17 @@ imguiHelpers.inputCombo = function(label, current, default, tooltip, flags, valu
 	return rv
 end
 imguiHelpers.inputEase = function(label, current, default, tooltip, flags)
+	default = default or "linear"
 	if current == nil then current = default end
-	if flags then imguiHelpers.setWidth(label) end
 
-	local values = utilitools.eases
-	local tooltips
+	imguiHelpers.tempEaseTable[label] = current
 
-	local open = imgui.BeginCombo(label, current, flags or (2 ^ 4 + 2 ^ 5 + 2 ^ 7))
-	imguiHelpers.tooltip(tooltip)
-	local rv = current
-	if open then
-		for i, v in ipairs(values) do
-			local selected = imgui.Selectable_Bool(v, v == current)
-			if tooltips then imguiHelpers.tooltip(tooltips[i]) end
-			if selected then
-				rv = v
-			end
-		end
-		imgui.EndCombo()
-	end
-	return rv
+	Event.property(imguiHelpers.tempEaseTable, "ease", label, tooltip, { default = default, uniqueName = "utilitools_" .. label .. "_" .. tostring(mod) .. "_" .. tostring(tooltip) })
+
+	local value = imguiHelpers.tempEaseTable[label]
+	imguiHelpers.tempEaseTable[label] = nil
+
+	return value
 end
 imguiHelpers.inputColor = function(label, current, default, tooltip, flags)
 	if current == nil then current = default end
